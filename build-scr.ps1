@@ -24,7 +24,11 @@ Copy-Item $exe dist-scr\PhotoPile.scr -Force
 Write-Host "Built dist-scr\PhotoPile.scr  (right-click > Test / Configure / Install)" -ForegroundColor Green
 if ($Install) {
   $dir = Join-Path $env:LOCALAPPDATA "PhotoPile"; New-Item -ItemType Directory -Force $dir | Out-Null
-  $dest = Join-Path $dir "PhotoPile.scr"; Copy-Item dist-scr\PhotoPile.scr $dest -Force
+  $dest = Join-Path $dir "PhotoPile.scr"
+  # The installed copy is locked while it runs (e.g. the Screen Saver Settings preview).
+  Get-Process -Name PhotoPile -ErrorAction SilentlyContinue | Where-Object { $_.Path -eq $dest } | Stop-Process -Force
+  Start-Sleep -Milliseconds 500
+  Copy-Item dist-scr\PhotoPile.scr $dest -Force
   $short = (New-Object -ComObject Scripting.FileSystemObject).GetFile($dest).ShortPath
   Set-ItemProperty "HKCU:\Control Panel\Desktop" -Name "SCRNSAVE.EXE" -Value $short
   Set-ItemProperty "HKCU:\Control Panel\Desktop" -Name "ScreenSaveActive" -Value "1"

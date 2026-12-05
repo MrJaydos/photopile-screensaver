@@ -74,3 +74,9 @@ Format:
 - **What Happened:** A wrong album link started a long sync that couldn't be stopped. After `taskkill`, every new sync still reported "already running".
 - **Root Cause:** `SyncLock` was a plain `sync.lock` file that was only deleted in `Drop`. A killed process never runs `Drop`, and a leftover file only counted as stale after 20 minutes. Sync also had no cancel path, and changing the source didn't stop the old sync.
 - **Fix Applied:** `SyncLock` now holds an OS file lock (`File::try_lock`), which the OS releases when the process dies, so a leftover file is harmless. `SyncOptions.cancel` aborts the album fetch and the download/import loops. The Sync button becomes **Cancel** while a sync runs. `save_settings` cancels a running sync when the album URL or folder changes, and `sync_now` waits up to 5s for a cancelled sync to finish. Lesson: never rely on `Drop` for cross-process cleanup; use OS-owned locks.
+
+## 11. Reinstall failed: installed `.scr` locked by a running instance
+- **Date/Step:** 2026-12-05 / reinstall after the sync fix
+- **What Happened:** `build-scr.ps1 -Install` failed: "The process cannot access the file …\PhotoPile\PhotoPile.scr because it is being used by another process."
+- **Root Cause:** Windows locks a running executable. The previous install was still running, typically as the `/p` preview inside the open Screen Saver Settings dialog, or as the settings window.
+- **Fix Applied:** Before copying, the script stops any `PhotoPile` process running from the install path.
