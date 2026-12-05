@@ -1,0 +1,159 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>PhotoPile Screensaver Settings</title>
+    <link rel="stylesheet" href="/src/settings/style.css" />
+  </head>
+  <body>
+    <header class="topbar">
+      <img class="logo" src="/src/settings/logo.png" alt="" />
+      <div>
+        <h1>PhotoPile Screensaver</h1>
+        <p class="sub">Your photos, tossed onto the table.</p>
+      </div>
+      <span id="saved" class="saved" aria-live="polite"></span>
+    </header>
+
+    <main class="layout">
+      <div class="col">
+        <!-- Sources -->
+        <section class="card">
+          <h2>Photo sources</h2>
+          <label class="field">
+            <span class="label">Google Photos shared album link</span>
+            <div class="row">
+              <input id="googleAlbumUrl" type="url" placeholder="https://photos.app.goo.gl/…" spellcheck="false" autocomplete="off" />
+              <button id="syncBtn" class="btn primary">Test &amp; Sync Now</button>
+            </div>
+            <span class="help">In Google Photos: open the album → Share → <em>Create link</em>, then paste it here. Videos are skipped.</span>
+          </label>
+          <div id="syncBox" class="sync" hidden>
+            <div class="progress"><div id="syncBar"></div></div>
+            <div id="syncMsg" class="sync-msg"></div>
+            <ul id="syncErrors" class="errors"></ul>
+          </div>
+
+          <label class="field">
+            <span class="label">Local folder <span class="muted">(optional, also used offline)</span></span>
+            <div class="row">
+              <input id="localFolder" type="text" placeholder="e.g. C:\Users\you\Pictures\Favourites" spellcheck="false" />
+              <button id="browseBtn" class="btn">Browse…</button>
+            </div>
+          </label>
+
+          <label class="field inline">
+            <span class="label">Check the album for new photos every</span>
+            <select id="syncIntervalMinutes">
+              <option value="15">15 minutes</option>
+              <option value="30">30 minutes</option>
+              <option value="60">hour</option>
+              <option value="180">3 hours</option>
+              <option value="720">12 hours</option>
+            </select>
+          </label>
+        </section>
+
+        <!-- Collage -->
+        <section class="card">
+          <h2>Collage</h2>
+          <div class="field">
+            <span class="label">New photo every <output id="intervalOut"></output></span>
+            <div class="dual">
+              <input id="dropIntervalMinSecs" type="range" min="1" max="30" step="0.5" aria-label="Minimum seconds" />
+              <input id="dropIntervalMaxSecs" type="range" min="1" max="30" step="0.5" aria-label="Maximum seconds" />
+            </div>
+          </div>
+          <div class="field">
+            <span class="label">Photos on screen (per monitor) <output id="maxPhotosOut"></output></span>
+            <input id="maxPhotos" type="range" min="6" max="60" step="1" />
+          </div>
+          <div class="field">
+            <span class="label">Photo size <output id="scaleOut"></output></span>
+            <div class="dual">
+              <input id="minScale" type="range" min="0.1" max="0.8" step="0.01" aria-label="Smallest" />
+              <input id="maxScale" type="range" min="0.1" max="0.9" step="0.01" aria-label="Largest" />
+            </div>
+            <span class="help">Relative to the screen's height. Prints mix large "hero", medium and small accent sizes in this range.</span>
+          </div>
+          <div class="field">
+            <span class="label">Rotation <output id="rotationOut"></output></span>
+            <input id="rotationDeg" type="range" min="0" max="30" step="1" />
+          </div>
+          <div class="field">
+            <span class="label">Border thickness <output id="borderOut"></output></span>
+            <input id="borderPct" type="range" min="0" max="12" step="0.5" />
+          </div>
+          <div class="field inline">
+            <span class="label">Instant-camera style (thicker bottom margin)</span>
+            <input id="polaroidStyle" type="checkbox" class="switch" />
+          </div>
+          <div class="field inline">
+            <span class="label">Table colour</span>
+            <input id="backgroundColor" type="color" />
+          </div>
+        </section>
+
+        <!-- Power -->
+        <section class="card">
+          <h2>Display &amp; power</h2>
+          <label class="field inline">
+            <span class="label">OLED care: fade to black after</span>
+            <select id="dimAfterMinutes">
+              <option value="0">Never</option>
+              <option value="5">5 minutes</option>
+              <option value="10">10 minutes</option>
+              <option value="15">15 minutes</option>
+              <option value="30">30 minutes</option>
+              <option value="60">1 hour</option>
+              <option value="120">2 hours</option>
+            </select>
+          </label>
+          <p class="help">Each monitor gets its own independent pile. The mouse pointer is hidden; any key, click or real mouse movement ends the screensaver.</p>
+        </section>
+
+        <!-- Cache -->
+        <section class="card">
+          <h2>Offline cache</h2>
+          <div class="field">
+            <div class="meter"><div id="cacheBar"></div></div>
+            <span id="cacheText" class="help"></span>
+          </div>
+          <label class="field inline">
+            <span class="label">Cache size limit</span>
+            <select id="cacheLimitMb">
+              <option value="256">256 MB</option>
+              <option value="512">512 MB</option>
+              <option value="1024">1 GB</option>
+              <option value="2048">2 GB</option>
+              <option value="5120">5 GB</option>
+              <option value="10240">10 GB</option>
+            </select>
+          </label>
+          <div class="row end">
+            <button id="openCacheBtn" class="btn">Open cache folder</button>
+            <button id="clearCacheBtn" class="btn danger">Clear cache</button>
+          </div>
+        </section>
+      </div>
+
+      <aside class="col side">
+        <section class="card sticky">
+          <h2>Live preview</h2>
+          <div class="preview"><canvas id="preview"></canvas></div>
+          <p id="previewNote" class="help"></p>
+          <div class="actions">
+            <button id="fullscreenBtn" class="btn primary wide">Preview Fullscreen</button>
+            <button id="installBtn" class="btn wide">Install to Windows</button>
+            <button id="resetBtn" class="btn ghost wide">Restore default look</button>
+          </div>
+          <p id="actionMsg" class="help" aria-live="polite"></p>
+          <p id="version" class="muted tiny"></p>
+        </section>
+      </aside>
+    </main>
+
+    <script type="module" src="/src/settings/main.ts"></script>
+  </body>
+</html>

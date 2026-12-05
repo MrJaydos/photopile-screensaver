@@ -1,0 +1,32 @@
+# PhotoPile Screensaver
+
+A native Windows 11 screensaver (Tauri v2: Rust + TypeScript/Canvas) that tosses your photos onto a table as a scattered pile of white-bordered prints. Each monitor gets its own pile. Photos come from a **Google Photos shared album** (no API key) and/or a **local folder**, and are cached on disk so it works offline.
+
+## Build & install (on Windows)
+```powershell
+winget install OpenJS.NodeJS.LTS Rustlang.Rustup Microsoft.VisualStudio.2022.BuildTools  # once; choose "Desktop development with C++"
+.\build-scr.ps1            # -> dist-scr\PhotoPile.scr
+.\build-scr.ps1 -Install   # also set it as your screensaver (per-user, no admin)
+```
+You can also install from the app: Settings, then **Install to Windows**.
+
+`PhotoPile.scr /s` runs the screensaver (so does no args), `/c` opens Settings, and `/p <HWND>` draws the Control Panel preview.
+
+## Layout
+| Path | What |
+|---|---|
+| `crates/photopile-core` | Platform-neutral core (CLI parsing, settings, Google scraper, EXIF/resize, LRU cache, sync) with no Tauri dependency. Reused as-is for macOS later. |
+| `src-tauri` | Windows-per-monitor manager, input watchdog, `photopile://` cache protocol, preview re-parenting, registry install |
+| `src/saver` | Collage engine (`engine.ts`, `print.ts`, `layout.ts`, `sources.ts`) |
+| `src/settings` | Settings UI with live preview |
+| `dev/harness.html` | Runs the engine in a browser: `?simulate=60&dump=1` (deterministic) |
+
+## Dev (WSL/Linux)
+```bash
+. scripts/linux-test-env.sh && cargo test -p photopile-core   # 26 unit tests
+./scripts/check-windows.sh                                   # type-check the Windows build
+npm run build                                                # tsc + vite
+```
+Data lives in `%APPDATA%\com.photopile.screensaver\settings.json` and `%LOCALAPPDATA%\com.photopile.screensaver\` (`photo-cache\`, `photopile.log`).
+
+See `mistakes.md` for every pitfall hit so far.

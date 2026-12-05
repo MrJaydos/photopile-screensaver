@@ -1,0 +1,6 @@
+node_modules/
+dist/
+target/
+dist-scr/
+*.log
+src-tauri/gen/schemas/

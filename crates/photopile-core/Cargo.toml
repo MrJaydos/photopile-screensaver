@@ -1,0 +1,23 @@
+[package]
+name = "photopile-core"
+description = "Platform-neutral core of PhotoPile: CLI routing, settings, Google Photos shared-album sync, EXIF normalisation and the LRU photo cache."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+thiserror = "2"
+log = "0.4"
+regex = "1"
+futures = "0.3"
+tokio = { version = "1", features = ["fs", "time", "rt", "sync", "macros"] }
+# native-tls => SChannel on Windows, Security.framework on macOS: no C toolchain / ring needed.
+reqwest = { version = "0.13", default-features = false, features = ["native-tls", "charset", "http2", "form", "query", "gzip"] }
+image = { version = "0.25", default-features = false, features = ["jpeg", "png", "webp", "gif", "bmp", "tiff"] }
+kamadak-exif = "0.6"
+
+[dev-dependencies]
+tempfile = "3"
+tokio = { version = "1", features = ["rt-multi-thread", "macros"] }
