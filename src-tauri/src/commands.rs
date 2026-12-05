@@ -16,6 +16,13 @@ pub fn get_settings(state: State<'_, AppState>) -> Settings {
 #[tauri::command]
 pub fn save_settings(app: AppHandle, state: State<'_, AppState>, settings: Settings) -> CmdResult<Settings> {
     let settings = settings.sanitized();
+    {
+        // A sync for the old album/folder is now pointless: stop it.
+        let old = state.settings.read().unwrap();
+        if old.google_album_url.trim() != settings.google_album_url.trim() || old.local_folder.trim() != settings.local_folder.trim() {
+            state.cancel_sync.store(true, std::sync::atomic::Ordering::SeqCst);
+        }
+    }
     settings.save(&state.settings_path).map_err(|e| format!("Could not save settings: {e}"))?;
     *state.settings.write().unwrap() = settings.clone();
     let _ = app.emit("settings-changed", &settings);
@@ -30,6 +37,11 @@ pub fn list_photos(state: State<'_, AppState>) -> Vec<PhotoInfo> {
 #[tauri::command]
 pub fn mark_shown(state: State<'_, AppState>, ids: Vec<String>) {
     state.cache.lock().unwrap().touch(&ids);
+}
+
+#[tauri::command]
+pub fn cancel_sync(state: State<'_, AppState>) {
+    state.cancel_sync.store(true, std::sync::atomic::Ordering::SeqCst);
 }
 
 #[tauri::command]

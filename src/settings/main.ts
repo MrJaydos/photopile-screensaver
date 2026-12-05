@@ -111,8 +111,16 @@ function flash(text: string, error = false) {
 
 // ------------------------------------------------------------------ sync
 
+let syncing = false;
+
 async function syncNow() {
   const btn = $<HTMLButtonElement>("syncBtn");
+  if (syncing) {
+    btn.disabled = true;
+    btn.textContent = "Cancelling…";
+    await invoke("cancel_sync").catch(() => {});
+    return;
+  }
   const url = $<HTMLInputElement>("googleAlbumUrl").value.trim();
   if (url && !/^(https?:\/\/)?(photos\.app\.goo\.gl|goo\.gl|photos\.google\.com)\//i.test(url)) {
     showSync("err", "That doesn't look like a Google Photos shared-album link (photos.app.goo.gl/… or photos.google.com/share/…).");
@@ -122,8 +130,8 @@ async function syncNow() {
     showSync("err", "Paste a shared album link or choose a local folder first.");
     return;
   }
-  btn.disabled = true;
-  btn.textContent = "Syncing…";
+  syncing = true;
+  btn.textContent = "Cancel";
   await save();
   showSync("busy", "Contacting Google Photos…");
   try {
@@ -132,6 +140,7 @@ async function syncNow() {
   } catch (e) {
     showSync("err", String(e));
   } finally {
+    syncing = false;
     btn.disabled = false;
     btn.textContent = "Test & Sync Now";
     void refreshStatus();

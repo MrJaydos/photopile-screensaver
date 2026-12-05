@@ -68,3 +68,9 @@ Format:
 - **What Happened:** `build-scr.ps1` threw "cargo not found" even though `%USERPROFILE%\.cargo\bin\cargo.exe` existed.
 - **Root Cause:** rustup adds `.cargo\bin` to the user PATH, but terminals that were already open don't pick up the change.
 - **Fix Applied:** `build-scr.ps1` now adds `%USERPROFILE%\.cargo\bin` to PATH for its own session when cargo is missing but installed there.
+
+## 10. Killed sync left the cache locked; no way to cancel a sync
+- **Date/Step:** 2026-12-05 / first real use on Windows
+- **What Happened:** A wrong album link started a long sync that couldn't be stopped. After `taskkill`, every new sync still reported "already running".
+- **Root Cause:** `SyncLock` was a plain `sync.lock` file that was only deleted in `Drop`. A killed process never runs `Drop`, and a leftover file only counted as stale after 20 minutes. Sync also had no cancel path, and changing the source didn't stop the old sync.
+- **Fix Applied:** `SyncLock` now holds an OS file lock (`File::try_lock`), which the OS releases when the process dies, so a leftover file is harmless. `SyncOptions.cancel` aborts the album fetch and the download/import loops. The Sync button becomes **Cancel** while a sync runs. `save_settings` cancels a running sync when the album URL or folder changes, and `sync_now` waits up to 5s for a cancelled sync to finish. Lesson: never rely on `Drop` for cross-process cleanup; use OS-owned locks.

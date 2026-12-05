@@ -21,6 +21,8 @@ pub struct AppState {
     pub cache: Arc<Mutex<Cache>>,
     pub client: reqwest::Client,
     pub syncing: AtomicBool,
+    /// Set to stop the running sync (Cancel button, or the album/folder changed).
+    pub cancel_sync: Arc<AtomicBool>,
     /// Set once exit has started, so we never run teardown twice.
     pub exiting: AtomicBool,
 }
@@ -49,6 +51,7 @@ pub fn run(mode: Mode) {
             commands::list_photos,
             commands::mark_shown,
             commands::sync_now,
+            commands::cancel_sync,
             commands::get_status,
             commands::clear_cache,
             commands::open_cache_folder,
@@ -79,6 +82,7 @@ pub fn run(mode: Mode) {
                 cache: Arc::new(Mutex::new(cache)),
                 client: google::http_client(),
                 syncing: AtomicBool::new(false),
+                cancel_sync: Arc::new(AtomicBool::new(false)),
                 exiting: AtomicBool::new(false),
             });
 
@@ -163,9 +167,17 @@ pub fn start_background_sync(app: &AppHandle, saver_mode: bool) {
 /// Run one sync, forwarding progress to every window. Errors are returned as text.
 pub async fn run_sync_and_notify(app: &AppHandle, concurrency: usize) -> Result<sync::SyncReport, String> {
     let state = app.state::<AppState>();
+    // A cancelled sync stops within a moment: wait for it rather than refusing.
+    for _ in 0..50 {
+        if !(state.syncing.load(Ordering::SeqCst) && state.cancel_sync.load(Ordering::SeqCst)) {
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(100)).await;
+    }
     if state.syncing.swap(true, Ordering::SeqCst) {
         return Err("A sync is already running.".into());
     }
+    state.cancel_sync.store(false, Ordering::SeqCst);
     let emitter = app.clone();
     let opts = SyncOptions {
         settings: state.settings(),
@@ -173,6 +185,7 @@ pub async fn run_sync_and_notify(app: &AppHandle, concurrency: usize) -> Result<
         progress: Arc::new(move |p| {
             let _ = emitter.emit("sync-progress", p);
         }),
+        cancel: state.cancel_sync.clone(),
     };
     let result = sync::run_sync(state.cache.clone(), &state.client, opts).await;
     state.syncing.store(false, Ordering::SeqCst);
@@ -188,7 +201,17 @@ pub async fn run_sync_and_notify(app: &AppHandle, concurrency: usize) -> Result<
             }
             Ok(report)
         }
-        Err(e) => Err(e.to_string()),
+        Err(sync::SyncError::Cancelled) => {
+            log::info!("sync cancelled");
+            let photos = state.cache.lock().unwrap().photo_list();
+            let _ = app.emit("photos-changed", photos);
+            Err("Sync cancelled.".into())
+        }
+        Err(e) => Err(if matches!(e, sync::SyncError::AlreadyRunning) {
+            "Another PhotoPile window is syncing right now. Try again in a minute.".into()
+        } else {
+            e.to_string()
+        }),
     }
 }
 

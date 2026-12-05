@@ -274,45 +274,18 @@ pub fn is_valid_id(id: &str) -> bool {
 // Cross-process sync lock
 // ---------------------------------------------------------------------------
 
-/// Held while a sync runs. Removed on drop. A lock older than `STALE_SECS` is
-/// assumed to belong to a crashed process and is taken over.
+/// Held while a sync runs. Backed by an OS file lock, which the OS releases when
+/// the process exits for any reason (including `taskkill` or a crash), so a killed
+/// sync can never leave the cache locked.
 pub struct SyncLock {
-    path: PathBuf,
+    _file: std::fs::File,
 }
 
 impl SyncLock {
-    const STALE_SECS: u64 = 20 * 60;
-
     pub fn try_acquire(root: &Path) -> Option<Self> {
-        let path = root.join("sync.lock");
-        for _ in 0..2 {
-            match std::fs::OpenOptions::new().write(true).create_new(true).open(&path) {
-                Ok(_) => return Some(Self { path }),
-                Err(_) => {
-                    let stale = std::fs::metadata(&path)
-                        .and_then(|m| m.modified())
-                        .map(|t| t.elapsed().map(|d| d.as_secs() > Self::STALE_SECS).unwrap_or(true))
-                        .unwrap_or(true);
-                    if stale {
-                        let _ = std::fs::remove_file(&path);
-                    } else {
-                        return None;
-                    }
-                }
-            }
-        }
-        None
-    }
-
-    /// Bump mtime so long syncs are not considered stale.
-    pub fn heartbeat(&self) {
-        let _ = std::fs::write(&self.path, now_secs().to_string());
-    }
-}
-
-impl Drop for SyncLock {
-    fn drop(&mut self) {
-        let _ = std::fs::remove_file(&self.path);
+        let file = std::fs::OpenOptions::new().create(true).truncate(false).write(true).open(root.join("sync.lock")).ok()?;
+        file.try_lock().ok()?;
+        Some(Self { _file: file })
     }
 }
 

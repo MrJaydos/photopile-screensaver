@@ -16,7 +16,9 @@ use futures::StreamExt;
 use serde::{Deserialize, Serialize};
 use std::collections::HashSet;
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
+use std::time::Duration;
 
 /// Max photos downloaded per sync pass; the next pass continues.
 const MAX_NEW_PER_PASS: usize = 600;
@@ -83,6 +85,8 @@ impl SyncState {
 pub enum SyncError {
     #[error("another sync is already running")]
     AlreadyRunning,
+    #[error("sync cancelled")]
+    Cancelled,
 }
 
 pub type ProgressFn = Arc<dyn Fn(SyncProgress) + Send + Sync>;
@@ -92,6 +96,21 @@ pub struct SyncOptions {
     /// Parallel downloads/decodes. Use fewer while the saver is animating.
     pub concurrency: usize,
     pub progress: ProgressFn,
+    /// Set to stop the sync early. Photos already downloaded are kept.
+    pub cancel: Arc<AtomicBool>,
+}
+
+impl SyncOptions {
+    fn cancelled(&self) -> bool {
+        self.cancel.load(Ordering::SeqCst)
+    }
+}
+
+/// Resolves once `flag` is set (polled; used to abort long network calls).
+async fn wait_for(flag: &AtomicBool) {
+    while !flag.load(Ordering::SeqCst) {
+        tokio::time::sleep(Duration::from_millis(150)).await;
+    }
 }
 
 fn emit(p: &ProgressFn, phase: &str, done: usize, total: usize, message: impl Into<String>) {
@@ -118,7 +137,11 @@ pub async fn run_sync(cache: Arc<Mutex<Cache>>, client: &reqwest::Client, opts: 
         report.removed += prune(&cache, |src| matches!(src, Source::Google { .. }), &HashSet::new());
     } else {
         emit(&opts.progress, "fetching", 0, 0, "Reading shared album…");
-        match google::fetch_album(client, &album_url).await {
+        let fetched = tokio::select! {
+            r = google::fetch_album(client, &album_url) => r,
+            _ = wait_for(&opts.cancel) => return Err(SyncError::Cancelled),
+        };
+        match fetched {
             Ok(album) => {
                 report.album_title = album.title.clone();
                 report.album_photos = album.photos.len();
@@ -164,7 +187,12 @@ pub async fn run_sync(cache: Arc<Mutex<Cache>>, client: &reqwest::Client, opts: 
                 .buffer_unordered(opts.concurrency.max(1));
 
                 let mut done = 0;
-                while let Some((id, p, r)) = results.next().await {
+                loop {
+                    let next = tokio::select! {
+                        n = results.next() => n,
+                        _ = wait_for(&opts.cancel) => None,
+                    };
+                    let Some((id, p, r)) = next else { break };
                     done += 1;
                     match r {
                         Ok(n) => {
@@ -194,7 +222,6 @@ pub async fn run_sync(cache: Arc<Mutex<Cache>>, client: &reqwest::Client, opts: 
                             }
                             if done % 10 == 0 {
                                 let _ = c.save();
-                                _lock.heartbeat();
                             }
                         }
                         Err(DownloadError::Video) => report.videos_skipped += 1,
@@ -220,6 +247,11 @@ pub async fn run_sync(cache: Arc<Mutex<Cache>>, client: &reqwest::Client, opts: 
                 report.errors.push(format!("Google Photos: {e}"));
             }
         }
+    }
+
+    if opts.cancelled() {
+        let _ = cache.lock().unwrap().save();
+        return Err(SyncError::Cancelled);
     }
 
     // ---------------- Local folder ----------------
@@ -289,12 +321,17 @@ pub async fn run_sync(cache: Arc<Mutex<Cache>>, client: &reqwest::Client, opts: 
                 }
             }
             emit(&opts.progress, "importing", done, total, format!("Imported {done} of {total} local photos"));
-            if report.cache_full {
+            if report.cache_full || opts.cancelled() {
                 break;
             }
         }
     } else {
         report.errors.push(format!("Local folder not found: {folder} (keeping previously imported photos)"));
+    }
+
+    if opts.cancelled() {
+        let _ = cache.lock().unwrap().save();
+        return Err(SyncError::Cancelled);
     }
 
     // ---------------- Finish ----------------
@@ -476,6 +513,7 @@ mod tests {
             settings: Settings { local_folder: folder.to_string_lossy().into(), ..Default::default() },
             concurrency: 2,
             progress: Arc::new(|_| {}),
+            cancel: Arc::new(AtomicBool::new(false)),
         }
     }
 
@@ -526,5 +564,29 @@ mod tests {
         let _held = SyncLock::try_acquire(cache_dir.path()).unwrap();
         let r = run_sync(cache, &google::http_client(), opts(Path::new("/nonexistent"))).await;
         assert!(matches!(r, Err(SyncError::AlreadyRunning)));
+    }
+
+    #[tokio::test(flavor = "multi_thread")]
+    async fn cancelled_sync_stops_and_releases_lock() {
+        let photos = tempfile::tempdir().unwrap();
+        for i in 0..5 {
+            write_png(&photos.path().join(format!("p{i}.png")), 40, 30);
+        }
+        let cache_dir = tempfile::tempdir().unwrap();
+        let cache = Arc::new(Mutex::new(Cache::open(cache_dir.path()).unwrap()));
+        let o = opts(photos.path());
+        o.cancel.store(true, Ordering::SeqCst);
+        let r = run_sync(cache.clone(), &google::http_client(), o).await;
+        assert!(matches!(r, Err(SyncError::Cancelled)));
+        // The lock is free again for the next sync.
+        assert!(SyncLock::try_acquire(cache_dir.path()).is_some());
+    }
+
+    #[test]
+    fn leftover_lock_file_does_not_block() {
+        // A killed process leaves sync.lock on disk but holds no OS lock on it.
+        let dir = tempfile::tempdir().unwrap();
+        std::fs::write(dir.path().join("sync.lock"), "stale").unwrap();
+        assert!(SyncLock::try_acquire(dir.path()).is_some());
     }
 }
