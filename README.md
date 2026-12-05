@@ -2,6 +2,16 @@
 
 A native Windows 11 screensaver (Tauri v2: Rust + TypeScript/Canvas) that tosses your photos onto a table as a scattered pile of white-bordered prints. Each monitor gets its own pile. Photos come from a **Google Photos shared album** (no API key) and/or a **local folder**, and are cached on disk so it works offline.
 
+## Download
+Grab `PhotoPile.scr` from the [latest release](../../releases/latest), then right-click it and choose **Install**. It isn't code-signed, so SmartScreen may warn you: click **More info**, then **Run anyway**.
+
+## Releasing
+Push a version tag and GitHub Actions builds the `.scr` on Windows and publishes a release:
+```bash
+git tag v0.2.0 && git push origin v0.2.0
+```
+To build without releasing, run **Build .scr** manually from the Actions tab and download the artifact.
+
 ## Build & install (on Windows)
 ```powershell
 winget install OpenJS.NodeJS.LTS Rustlang.Rustup Microsoft.VisualStudio.2022.BuildTools  # once; choose "Desktop development with C++"
