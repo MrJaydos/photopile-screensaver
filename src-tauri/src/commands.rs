@@ -61,6 +61,12 @@ pub fn release_photo(state: State<'_, AppState>, window: WebviewWindow, id: Stri
     }
 }
 
+/// "Check for updates" button: installs a newer release right away (release builds).
+#[tauri::command]
+pub async fn check_for_updates(app: AppHandle) -> crate::updater::UpdateStatus {
+    crate::updater::check_and_install(&app).await
+}
+
 #[tauri::command]
 pub fn cancel_sync(state: State<'_, AppState>) {
     state.cancel_sync.store(true, std::sync::atomic::Ordering::SeqCst);

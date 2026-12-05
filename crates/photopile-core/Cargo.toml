@@ -17,6 +17,7 @@ tokio = { version = "1", features = ["fs", "time", "rt", "sync", "macros"] }
 reqwest = { version = "0.13", default-features = false, features = ["native-tls", "charset", "http2", "form", "query", "gzip"] }
 image = { version = "0.25", default-features = false, features = ["jpeg", "png", "webp", "gif", "bmp", "tiff"] }
 kamadak-exif = "0.6"
+sha2 = "0.11"
 
 [dev-dependencies]
 tempfile = "3"

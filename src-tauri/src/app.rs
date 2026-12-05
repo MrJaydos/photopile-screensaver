@@ -1,6 +1,6 @@
 //! Application state and the per-mode startup router.
 
-use crate::{commands, logger, platform, protocol, windows_mgr};
+use crate::{commands, logger, platform, protocol, updater, windows_mgr};
 use photopile_core::{
     cache::Cache,
     google,
@@ -58,6 +58,7 @@ pub fn run(mode: Mode) {
             commands::cancel_sync,
             commands::claim_photo,
             commands::release_photo,
+            commands::check_for_updates,
             commands::get_status,
             commands::clear_cache,
             commands::open_cache_folder,
@@ -99,6 +100,7 @@ pub fn run(mode: Mode) {
                     windows_mgr::start_input_watchdog(&handle);
                     start_background_sync(&handle, true);
                     start_touch_flusher(&handle);
+                    updater::start_auto_update(&handle);
                 }
                 Mode::Preview { parent } => {
                     if let Err(e) = windows_mgr::open_preview_window(&handle, parent) {
@@ -109,6 +111,7 @@ pub fn run(mode: Mode) {
                 }
                 Mode::Configure { .. } => {
                     windows_mgr::open_settings_window(&handle)?;
+                    updater::start_auto_update(&handle);
                 }
             }
             Ok(())

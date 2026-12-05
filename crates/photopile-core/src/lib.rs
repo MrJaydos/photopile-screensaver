@@ -9,6 +9,7 @@ pub mod google;
 pub mod imaging;
 pub mod settings;
 pub mod sync;
+pub mod update;
 pub mod util;
 
 pub use cache::{Cache, PhotoInfo};

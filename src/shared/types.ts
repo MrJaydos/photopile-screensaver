@@ -15,6 +15,7 @@ export interface Settings {
   polaroidStyle: boolean;
   backgroundColor: string;
   dimAfterMinutes: number;
+  autoUpdate: boolean;
 }
 
 export const DEFAULT_SETTINGS: Settings = {
@@ -32,7 +33,14 @@ export const DEFAULT_SETTINGS: Settings = {
   polaroidStyle: true,
   backgroundColor: "#1d1f24",
   dimAfterMinutes: 0,
+  autoUpdate: true,
 };
+
+export type UpdateStatus =
+  | { state: "upToDate"; version: string }
+  | { state: "updated"; version: string }
+  | { state: "localBuild"; latest: string; url: string }
+  | { state: "error"; message: string };
 
 export interface PhotoInfo {
   id: string;

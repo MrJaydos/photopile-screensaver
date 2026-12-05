@@ -2585,7 +2585,7 @@ dependencies = [
 
 [[package]]
 name = "photopile"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "log",
  "photopile-core",
@@ -2601,7 +2601,7 @@ dependencies = [
 
 [[package]]
 name = "photopile-core"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "futures",
  "image",
@@ -2611,6 +2611,7 @@ dependencies = [
  "reqwest",
  "serde",
  "serde_json",
+ "sha2",
  "tempfile",
  "thiserror 2.0.21",
  "tokio",

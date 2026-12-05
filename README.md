@@ -5,6 +5,9 @@ A native Windows 11 screensaver (Tauri v2: Rust + TypeScript/Canvas) that tosses
 ## Download
 Grab `PhotoPile.scr` from the [latest release](../../releases/latest), then right-click it and choose **Install**. It isn't code-signed, so SmartScreen may warn you: click **More info**, then **Run anyway**.
 
+## Updates
+Release builds (v0.2.0 and later) check GitHub about once a day. When there's a newer release, they download it, verify it against the release's `PhotoPile.scr.sha256`, and swap it in place. The next launch uses it. You can turn this off or check now under **Settings → Updates**. Builds you make yourself never replace themselves.
+
 ## Releasing
 Push a version tag and GitHub Actions builds the `.scr` on Windows and publishes a release:
 ```bash

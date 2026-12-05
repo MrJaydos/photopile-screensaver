@@ -41,11 +41,16 @@ jobs:
         run: |
           New-Item -ItemType Directory -Force dist-scr | Out-Null
           Copy-Item target\release\photopile.exe dist-scr\PhotoPile.scr
+          # Checksum the app verifies before installing an update.
+          $hash = (Get-FileHash dist-scr\PhotoPile.scr -Algorithm SHA256).Hash.ToLower()
+          Set-Content -NoNewline -Encoding ascii dist-scr\PhotoPile.scr.sha256 "$hash  PhotoPile.scr"
 
       - uses: actions/upload-artifact@v4
         with:
           name: PhotoPile.scr
-          path: dist-scr/PhotoPile.scr
+          path: |
+            dist-scr/PhotoPile.scr
+            dist-scr/PhotoPile.scr.sha256
 
       - name: Publish release
         if: startsWith(github.ref, 'refs/tags/')
@@ -57,5 +62,7 @@ jobs:
           Download **PhotoPile.scr**, then right-click it and choose **Install**.
 
           The file isn't code-signed, so Windows SmartScreen may warn you the first time. Click **More info**, then **Run anyway**.
+
+          Already have PhotoPile v0.2.0 or later? It updates itself; you don't need to download this.
           "@
-          gh release create "${{ github.ref_name }}" dist-scr/PhotoPile.scr --title "PhotoPile ${{ github.ref_name }}" --notes $notes
+          gh release create "${{ github.ref_name }}" dist-scr/PhotoPile.scr dist-scr/PhotoPile.scr.sha256 --title "PhotoPile ${{ github.ref_name }}" --notes $notes

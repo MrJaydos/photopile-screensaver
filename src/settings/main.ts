@@ -6,7 +6,7 @@ import { listen } from "@tauri-apps/api/event";
 import { open } from "@tauri-apps/plugin-dialog";
 import { PileEngine } from "../saver/engine";
 import { CacheSource, DemoSource } from "../saver/sources";
-import { DEFAULT_SETTINGS, type PhotoInfo, type Settings, type Status, type SyncProgress, type SyncReport } from "../shared/types";
+import { DEFAULT_SETTINGS, type PhotoInfo, type Settings, type Status, type SyncProgress, type SyncReport, type UpdateStatus } from "../shared/types";
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
 type Key = keyof Settings;
@@ -24,7 +24,7 @@ const NUMBER_FIELDS: Key[] = [
   "dimAfterMinutes",
 ];
 const TEXT_FIELDS: Key[] = ["googleAlbumUrl", "localFolder", "backgroundColor"];
-const BOOL_FIELDS: Key[] = ["polaroidStyle"];
+const BOOL_FIELDS: Key[] = ["polaroidStyle", "autoUpdate"];
 /** Changing these changes print geometry: rebuild the preview pile. */
 const GEOMETRY: Key[] = ["minScale", "maxScale", "rotationDeg", "borderPct", "polaroidStyle", "maxPhotos"];
 
@@ -242,6 +242,20 @@ async function wire() {
     }
   });
 
+  $("updateBtn").addEventListener("click", async () => {
+    const btn = $<HTMLButtonElement>("updateBtn");
+    const msg = $("updateMsg");
+    btn.disabled = true;
+    msg.textContent = "Checking GitHub…";
+    const r = await invoke<UpdateStatus>("check_for_updates").catch((e) => ({ state: "error", message: String(e) }) as UpdateStatus);
+    msg.textContent =
+      r.state === "upToDate" ? `You're on the latest version (${r.version}).`
+      : r.state === "updated" ? `Updated to ${r.version}. Close and reopen Settings to use it; the screensaver picks it up next time it starts.`
+      : r.state === "localBuild" ? `This is a build you made yourself, so it doesn't update itself. The latest release is ${r.latest}.`
+      : `Couldn't check for updates: ${r.message}`;
+    btn.disabled = false;
+  });
+
   $("openCacheBtn").addEventListener("click", () => void invoke("open_cache_folder").catch((e) => action(String(e), true)));
   $("clearCacheBtn").addEventListener("click", async () => {
     if (!confirm("Delete all cached photos? They will be downloaded again on the next sync.")) return;
@@ -279,7 +293,7 @@ async function wire() {
   });
 
   $("resetBtn").addEventListener("click", () => {
-    const keep = { googleAlbumUrl: settings.googleAlbumUrl, localFolder: settings.localFolder, cacheLimitMb: settings.cacheLimitMb, syncIntervalMinutes: settings.syncIntervalMinutes };
+    const keep = { googleAlbumUrl: settings.googleAlbumUrl, localFolder: settings.localFolder, cacheLimitMb: settings.cacheLimitMb, syncIntervalMinutes: settings.syncIntervalMinutes, autoUpdate: settings.autoUpdate };
     settings = { ...DEFAULT_SETTINGS, ...keep };
     fill(settings);
     engine?.updateSettings(settings, true);

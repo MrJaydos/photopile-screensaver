@@ -41,6 +41,10 @@ pub struct Settings {
     // ---- Power / OLED ------------------------------------------------------
     /// Fade to black after this many minutes. 0 = never.
     pub dim_after_minutes: u32,
+
+    // ---- Updates -----------------------------------------------------------
+    /// Install new GitHub releases automatically (release builds only).
+    pub auto_update: bool,
 }
 
 impl Default for Settings {
@@ -60,6 +64,7 @@ impl Default for Settings {
             polaroid_style: true,
             background_color: "#1d1f24".into(),
             dim_after_minutes: 0,
+            auto_update: true,
         }
     }
 }

@@ -7,6 +7,7 @@ mod commands;
 mod logger;
 mod platform;
 mod protocol;
+mod updater;
 mod windows_mgr;
 
 fn main() {
