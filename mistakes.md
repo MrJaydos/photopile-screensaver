@@ -79,4 +79,4 @@ Format:
 - **Date/Step:** 2026-12-05 / reinstall after the sync fix
 - **What Happened:** `build-scr.ps1 -Install` failed: "The process cannot access the file …\PhotoPile\PhotoPile.scr because it is being used by another process."
 - **Root Cause:** Windows locks a running executable. The previous install was still running, typically as the `/p` preview inside the open Screen Saver Settings dialog, or as the settings window.
-- **Fix Applied:** Before copying, the script stops any `PhotoPile` process running from the install path.
+- **Fix Applied:** First attempt: stop `PhotoPile` processes matching the install path. That didn't work: Windows launches the saver through its 8.3 short path (`PHOTOP~1.SCR`), so the name and path didn't match. Final fix: delete the old file, and if it's locked, rename it to `PhotoPile.scr.old-<timestamp>` (Windows allows renaming a running exe) before copying. Leftovers are removed on the next install.
