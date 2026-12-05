@@ -39,6 +39,28 @@ pub fn mark_shown(state: State<'_, AppState>, ids: Vec<String>) {
     state.cache.lock().unwrap().touch(&ids);
 }
 
+/// Reserve a photo for this window. False if another monitor is already showing it.
+#[tauri::command]
+pub fn claim_photo(state: State<'_, AppState>, window: WebviewWindow, id: String) -> bool {
+    let mut claims = state.claims.lock().unwrap();
+    match claims.get(&id) {
+        Some(owner) if owner != window.label() => false,
+        _ => {
+            claims.insert(id, window.label().to_string());
+            true
+        }
+    }
+}
+
+/// Give a photo back once it has left this window's pile.
+#[tauri::command]
+pub fn release_photo(state: State<'_, AppState>, window: WebviewWindow, id: String) {
+    let mut claims = state.claims.lock().unwrap();
+    if claims.get(&id).is_some_and(|owner| owner == window.label()) {
+        claims.remove(&id);
+    }
+}
+
 #[tauri::command]
 pub fn cancel_sync(state: State<'_, AppState>) {
     state.cancel_sync.store(true, std::sync::atomic::Ordering::SeqCst);

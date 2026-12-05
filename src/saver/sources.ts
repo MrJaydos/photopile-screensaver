@@ -51,6 +51,7 @@ export class ShuffleBag {
 
   next(visible: ReadonlySet<string>): PhotoInfo | null {
     if (this.photos.length === 0) return null;
+    const anyFree = this.photos.some((x) => !visible.has(x.id));
     for (let attempt = 0; attempt < this.photos.length + 1; attempt++) {
       if (this.bag.length === 0) {
         this.bag = shuffle(this.photos.slice());
@@ -59,7 +60,7 @@ export class ShuffleBag {
       }
       const p = this.bag.shift()!;
       const tooRecent = this.recent.includes(p.id) && this.photos.length > this.recent.length;
-      if ((visible.has(p.id) || tooRecent) && this.photos.length > visible.size + 1) {
+      if ((visible.has(p.id) && anyFree) || (tooRecent && this.photos.length > visible.size + 1)) {
         this.bag.push(p);
         continue;
       }
@@ -67,7 +68,7 @@ export class ShuffleBag {
       if (this.recent.length > Math.min(8, Math.floor(this.photos.length / 2))) this.recent.shift();
       return p;
     }
-    return this.photos[Math.floor(Math.random() * this.photos.length)];
+    return this.photos.find((x) => !visible.has(x.id)) ?? this.photos[Math.floor(Math.random() * this.photos.length)];
   }
 }
 

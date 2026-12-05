@@ -46,29 +46,57 @@ if (q.has("w")) {
   cv.style.width = `${q.get("w")}px`;
   cv.style.height = `${q.get("h") ?? 112}px`;
 }
-const engine = new PileEngine(document.getElementById("pile") as HTMLCanvasElement, new DemoSource(Number(q.get("photos") ?? 40)), s, { hint: q.get("hint"), lite: q.has("lite") });
-engine.start();
-if ((window as any).__simRun) {
-  await (window as any).__simRun;
-  // Headless won't composite a canvas drawn under the virtual clock: show a snapshot.
-  const cv = document.getElementById("pile") as HTMLCanvasElement;
-  const img = document.createElement("img");
-  img.src = cv.toDataURL("image/png");
-  img.style.cssText = `position:fixed;left:0;top:0;width:${cv.clientWidth}px;height:${cv.clientHeight}px;z-index:1`;
-  document.body.appendChild(img);
-  await img.decode().catch(() => {});
+// ?screens=N emulates N monitors side by side sharing one claim registry (like the
+// Rust side does), each with its own copy of the same album.
+const screens = Math.max(1, Number(q.get("screens") ?? 1));
+const claims = new Map<string, number>();
+const canvases: HTMLCanvasElement[] = [document.getElementById("pile") as HTMLCanvasElement];
+if (screens > 1) {
+  canvases[0].style.cssText = `position:fixed;top:0;left:0;width:${100 / screens}vw;height:100vh`;
+  for (let i = 1; i < screens; i++) {
+    const c = document.createElement("canvas");
+    c.style.cssText = `position:fixed;top:0;left:${(100 / screens) * i}vw;width:${100 / screens}vw;height:100vh`;
+    document.body.appendChild(c);
+    canvases.push(c);
+  }
 }
-
-// Frame-time stats: proves we hold 60fps during drops.
-const stats = document.getElementById("stats")!;
-let last = performance.now(), worst = 0, frames = 0;
-const loop = (t: number) => {
-  worst = Math.max(worst, t - last); last = t; frames++;
-  if (frames % 30 === 0) { stats.textContent = `visible=${engine.visibleIds().size} worstFrame=${worst.toFixed(1)}ms`; worst = 0; }
-  requestAnimationFrame(loop);
-};
-if (q.has("stats")) requestAnimationFrame(loop); else stats.remove();
-
+const engines = canvases.map(
+  (cv, i) =>
+    new PileEngine(cv, new DemoSource(Number(q.get("photos") ?? 40)), s, {
+      hint: q.get("hint"),
+      lite: q.has("lite"),
+      share:
+        screens > 1
+          ? {
+              claim: async (id) => {
+                const owner = claims.get(id);
+                if (owner !== undefined && owner !== i) return false;
+                claims.set(id, i);
+                return true;
+              },
+              release: (id) => {
+                if (claims.get(id) === i) claims.delete(id);
+              },
+              screens,
+            }
+          : undefined,
+    }),
+);
+const engine = engines[0];
+engines.forEach((e) => e.start());
+// Worst cross-screen overlap seen, sampled every simulated frame.
+let maxOverlap = 0;
+if (screens > 1) {
+  const sample = () => {
+    const seen = new Map<string, number>();
+    for (const e of engines) for (const p of (e as any).prints) seen.set(p.id, (seen.get(p.id) ?? 0) + 1);
+    let dup = 0;
+    for (const n of seen.values()) if (n > 1) dup++;
+    maxOverlap = Math.max(maxOverlap, dup);
+    if (!simDone) requestAnimationFrame(sample);
+  };
+  requestAnimationFrame(sample);
+}
 // Debug dump for headless runs (?dump=1): engine state as JSON in #stats.
 if (q.has("dump")) {
   const d = document.createElement("pre");
@@ -82,8 +110,40 @@ if (q.has("dump")) {
       ready: e.ready.length, loading: e.loading, fails: e.loadFailures, initialFill: e.initialFill,
       W: e.W, H: e.H, dpr: e.dpr, iw: innerWidth, ih: innerHeight, cw: e.canvas.width, ch: e.canvas.height,
       nextDropAt: Math.round(e.nextDropAt), bare: e.field.bareFraction().toFixed(2),
+      screens: engines.map((x: any) => ({
+        live: x.prints.filter((p: any) => p.state !== "retire").length,
+        total: x.prints.length,
+        bare: x.field.bareFraction().toFixed(2),
+        starved: x.starved,
+      })),
+      maxOverlap,
+      claims: claims.size,
     });
     if (!simDone) window.setTimeout(tick, 250);
   };
   tick();
 }
+
+if ((window as any).__simRun) {
+  await (window as any).__simRun;
+  // Headless won't composite a canvas drawn under the virtual clock: show a snapshot.
+  for (const cv of canvases) {
+    const img = document.createElement("img");
+    img.src = cv.toDataURL("image/png");
+    const r = cv.getBoundingClientRect();
+    img.style.cssText = `position:fixed;left:${r.left}px;top:0;width:${cv.clientWidth}px;height:${cv.clientHeight}px;z-index:1`;
+    document.body.appendChild(img);
+    await img.decode().catch(() => {});
+  }
+}
+
+// Frame-time stats: proves we hold 60fps during drops.
+const stats = document.getElementById("stats")!;
+let last = performance.now(), worst = 0, frames = 0;
+const loop = (t: number) => {
+  worst = Math.max(worst, t - last); last = t; frames++;
+  if (frames % 30 === 0) { stats.textContent = `visible=${engine.visibleIds().size} worstFrame=${worst.toFixed(1)}ms`; worst = 0; }
+  requestAnimationFrame(loop);
+};
+if (q.has("stats")) requestAnimationFrame(loop); else stats.remove();
+

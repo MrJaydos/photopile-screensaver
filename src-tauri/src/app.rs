@@ -8,6 +8,7 @@ use photopile_core::{
     sync::{self, SyncOptions, SyncState},
     Mode, Settings,
 };
+use std::collections::HashMap;
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, RwLock};
@@ -23,6 +24,9 @@ pub struct AppState {
     pub syncing: AtomicBool,
     /// Set to stop the running sync (Cancel button, or the album/folder changed).
     pub cancel_sync: Arc<AtomicBool>,
+    /// Photo id -> label of the saver window showing it, so no photo is on two
+    /// monitors at once.
+    pub claims: Mutex<HashMap<String, String>>,
     /// Set once exit has started, so we never run teardown twice.
     pub exiting: AtomicBool,
 }
@@ -52,6 +56,8 @@ pub fn run(mode: Mode) {
             commands::mark_shown,
             commands::sync_now,
             commands::cancel_sync,
+            commands::claim_photo,
+            commands::release_photo,
             commands::get_status,
             commands::clear_cache,
             commands::open_cache_folder,
@@ -83,6 +89,7 @@ pub fn run(mode: Mode) {
                 client: google::http_client(),
                 syncing: AtomicBool::new(false),
                 cancel_sync: Arc::new(AtomicBool::new(false)),
+                claims: Mutex::new(HashMap::new()),
                 exiting: AtomicBool::new(false),
             });
 

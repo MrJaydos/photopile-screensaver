@@ -29,7 +29,7 @@ You can also install from the app: Settings, then **Install to Windows**.
 | `src-tauri` | Windows-per-monitor manager, input watchdog, `photopile://` cache protocol, preview re-parenting, registry install |
 | `src/saver` | Collage engine (`engine.ts`, `print.ts`, `layout.ts`, `sources.ts`) |
 | `src/settings` | Settings UI with live preview |
-| `dev/harness.html` | Runs the engine in a browser: `?simulate=60&dump=1` (deterministic) |
+| `dev/harness.html` | Runs the engine in a browser: `?simulate=60&dump=1` (deterministic). Add `&screens=2` to emulate two monitors; it reports `maxOverlap` (photos duplicated across screens) |
 
 ## Dev (WSL/Linux)
 ```bash

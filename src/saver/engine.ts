@@ -19,7 +19,20 @@ export interface EngineOptions {
   lite?: boolean;
   /** Optional text shown softly over the pile (e.g. "add photos in Settings"). */
   hint?: string | null;
+  /**
+   * Multi-monitor de-duplication. `claim` reserves a photo for this window and
+   * resolves false if another monitor is already showing it; `release` hands it
+   * back once it has left the pile. `screens` is how many monitors share the pool.
+   */
+  share?: {
+    claim(id: string): Promise<boolean>;
+    release(id: string): void;
+    screens: number;
+  };
 }
+
+/** How long a photo another monitor refused us stays off our candidate list. */
+const TAKEN_MS = 15_000;
 
 const easeOutCubic = (t: number) => 1 - Math.pow(1 - t, 3);
 const easeInOutQuad = (t: number) => (t < 0.5 ? 2 * t * t : 1 - Math.pow(-2 * t + 2, 2) / 2);
@@ -36,6 +49,12 @@ export class PileEngine {
   private ready: Print[] = [];
   private loading = 0;
   private loadFailures = 0;
+  /** Photo ids currently being claimed/decoded for this window. */
+  private inflight = new Set<string>();
+  /** Photos another monitor is showing (id -> expiry). */
+  private taken = new Map<string, number>();
+  /** True when every photo is in use somewhere, so nothing new can be dropped. */
+  private starved = false;
   private field!: CoverageField;
   private bg: HTMLCanvasElement | null = null;
   private generation = 0;
@@ -86,7 +105,15 @@ export class PileEngine {
 
   /** Visible + queued photo ids. */
   visibleIds(): Set<string> {
-    return new Set([...this.prints, ...this.ready].map((p) => p.id));
+    const ids = new Set([...this.prints, ...this.ready].map((p) => p.id));
+    for (const id of this.inflight) ids.add(id);
+    return ids;
+  }
+
+  /** Dispose a print and, in multi-monitor mode, give its photo back. */
+  private discard(p: Print) {
+    p.dispose();
+    this.opts.share?.release(p.id);
   }
 
   setSource(source: PhotoSource, hint: string | null = null) {
@@ -94,7 +121,7 @@ export class PileEngine {
     this.opts.hint = hint;
     this.loadFailures = 0;
     // Drop anything preloaded from the old source; the pile itself retires naturally.
-    this.ready.forEach((p) => p.dispose());
+    this.ready.forEach((p) => this.discard(p));
     this.ready = [];
     this.generation++;
     this.loading = 0;
@@ -116,7 +143,7 @@ export class PileEngine {
   /** Throw away the whole pile and start a fresh initial fill. */
   reset() {
     this.generation++;
-    [...this.prints, ...this.ready].forEach((p) => p.dispose());
+    [...this.prints, ...this.ready].forEach((p) => this.discard(p));
     this.prints = [];
     this.ready = [];
     this.loading = 0;
@@ -188,6 +215,12 @@ export class PileEngine {
     const max = this.opts.lite ? Math.min(this.settings.maxPhotos, 14) : this.settings.maxPhotos;
     const pool = this.source.size();
     if (pool === 0) return 0;
+    const share = this.opts.share;
+    if (share) {
+      // No duplicates anywhere: each monitor gets its share of the pool, minus a
+      // little headroom for prints that are fading out or preloading.
+      return Math.max(1, Math.min(max, Math.floor(pool / Math.max(1, share.screens)) - 3));
+    }
     // With only a handful of photos, allow a couple of copies each, not 26.
     return Math.max(1, Math.min(max, Math.max(pool * 2, 6)));
   }
@@ -256,26 +289,58 @@ export class PileEngine {
 
   /** Start loading one photo. Returns false if the source has nothing. */
   private loadOne(): boolean {
-    const photo = this.source.next(this.visibleIds());
+    const now = performance.now();
+    const exclude = this.visibleIds();
+    for (const [id, until] of this.taken) {
+      if (until <= now) this.taken.delete(id);
+      else exclude.add(id);
+    }
+    const photo = this.source.next(exclude);
     if (!photo) return false;
+    if (this.opts.share && exclude.has(photo.id)) {
+      // Every photo is already on a screen somewhere: don't duplicate one.
+      this.starved = true;
+      return false;
+    }
     const aspect = photo.width / Math.max(1, photo.height);
     const geo = printGeometry(aspect, pickScale(this.settings, Math.random), this.W, this.H, this.settings);
     // Sprite resolution: device pixels, but never upscale beyond the source photo.
     const k = Math.max(0.5, Math.min(this.dpr, photo.width / geo.innerW));
     const gen = this.generation;
+    const share = this.opts.share;
     this.loading++;
-    this.source
-      .load(photo, geo.innerW * k, geo.innerH * k)
-      .then((bmp) => {
+    this.inflight.add(photo.id);
+    const done = () => {
+      this.loading--;
+      this.inflight.delete(photo.id);
+    };
+    (share ? share.claim(photo.id).catch(() => true) : Promise.resolve(true))
+      .then(async (ok) => {
         if (gen !== this.generation) {
-          if (bmp && "close" in bmp) bmp.close();
+          if (ok) share?.release(photo.id);
           return;
         }
-        this.loading--;
+        if (!ok) {
+          // Another monitor has it: try a different photo.
+          done();
+          this.taken.set(photo.id, performance.now() + TAKEN_MS);
+          this.ensurePreload();
+          this.wake();
+          return;
+        }
+        const bmp = await this.source.load(photo, geo.innerW * k, geo.innerH * k);
+        if (gen !== this.generation) {
+          if (bmp && "close" in bmp) bmp.close();
+          share?.release(photo.id);
+          return;
+        }
+        done();
         if (!bmp) {
           this.loadFailures++;
+          share?.release(photo.id);
         } else {
           this.loadFailures = 0;
+          this.starved = false;
           this.ready.push(new Print(photo.id, geo, bmp, k));
           if ("close" in bmp) bmp.close();
         }
@@ -284,9 +349,10 @@ export class PileEngine {
       })
       .catch(() => {
         if (gen === this.generation) {
-          this.loading--;
+          done();
           this.loadFailures++;
         }
+        share?.release(photo.id);
       });
     return true;
   }
@@ -329,13 +395,24 @@ export class PileEngine {
         }
         const max = this.effectiveMax();
         const covered = this.field.bareFraction() < 0.025;
-        if (this.prints.length >= max || (covered && this.prints.length >= Math.min(max, 8)) || this.loadFailures >= 20) {
+        const exhausted = this.starved && this.ready.length === 0 && this.loading === 0;
+        if (this.prints.length >= max || (covered && this.prints.length >= Math.min(max, 8)) || this.loadFailures >= 20 || exhausted) {
           this.initialFill = false;
           this.nextDropAt = now + this.interval();
         }
       } else if (now >= this.nextDropAt) {
         if (this.ready.length) {
           this.place(this.ready.shift()!, now, false);
+          this.nextDropAt = now + this.interval();
+        } else if (this.starved && this.loading === 0) {
+          // Every photo is in use on some monitor. Retire our oldest print so the
+          // pile keeps changing (and the photo becomes free for another screen).
+          const oldest = this.prints.find((p) => p.state === "rest");
+          if (oldest) {
+            oldest.state = "retire";
+            oldest.t0 = now;
+            this.field.remove({ cx: oldest.x, cy: oldest.y, w: oldest.w, h: oldest.h, rot: oldest.rot });
+          }
           this.nextDropAt = now + this.interval();
         } else {
           this.nextDropAt = now + 500; // still decoding: try again shortly
@@ -361,7 +438,7 @@ export class PileEngine {
     for (const p of this.prints) {
       if (p.state === "drop" && now - p.t0 >= p.dropMs) p.state = "rest";
       if (p.state === "retire" && now - p.t0 >= p.retireMs) {
-        p.dispose();
+        this.discard(p);
         continue;
       }
       keep.push(p);

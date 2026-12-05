@@ -24,6 +24,15 @@ async function main() {
   const engine = new PileEngine(canvas, empty ? new DemoSource() : cache, settings, {
     lite,
     hint: empty && !lite ? EMPTY_HINT : null,
+    // Full-screen saver windows share one pool: never the same photo on two monitors.
+    share:
+      mode.mode === "saver"
+        ? {
+            claim: (id) => invoke<boolean>("claim_photo", { id }),
+            release: (id) => void invoke("release_photo", { id }).catch(() => {}),
+            screens: Math.max(1, mode.monitorCount),
+          }
+        : undefined,
   });
   engine.start();
 
