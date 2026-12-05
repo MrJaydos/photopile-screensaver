@@ -8,6 +8,9 @@ Prereqs: Node 18+, Rust (rustup), MSVC Build Tools ("Desktop development with C+
 param([switch]$Install)
 $ErrorActionPreference = "Stop"
 Set-Location $PSScriptRoot
+# rustup only updates PATH for terminals opened after it was installed.
+$cargoBin = Join-Path $env:USERPROFILE ".cargo\bin"
+if (-not (Get-Command cargo -ErrorAction SilentlyContinue) -and (Test-Path (Join-Path $cargoBin "cargo.exe"))) { $env:Path += ";$cargoBin" }
 foreach ($t in "node","npm","cargo") { if (-not (Get-Command $t -ErrorAction SilentlyContinue)) { throw "$t not found. See prerequisites at the top of this script." } }
 npm install
 # The Tauri CLI enables tauri/custom-protocol (embedded assets). A plain `cargo build`

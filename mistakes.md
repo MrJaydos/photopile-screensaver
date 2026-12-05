@@ -62,3 +62,9 @@ Format:
 - **What Happened:** "expected expression, found `!=`" in `platform.rs`.
 - **Root Cause:** A block expression at statement position is parsed as a statement, so the following `!=` has no left operand.
 - **Fix Applied:** Bind the result to a variable first: `let last = unsafe { GetLastError() }; last != ERROR_ALREADY_EXISTS`.
+
+## 9. `cargo not found` right after installing Rust on Windows
+- **Date/Step:** 2026-12-05 / first real Windows build
+- **What Happened:** `build-scr.ps1` threw "cargo not found" even though `%USERPROFILE%\.cargo\bin\cargo.exe` existed.
+- **Root Cause:** rustup adds `.cargo\bin` to the user PATH, but terminals that were already open don't pick up the change.
+- **Fix Applied:** `build-scr.ps1` now adds `%USERPROFILE%\.cargo\bin` to PATH for its own session when cargo is missing but installed there.
