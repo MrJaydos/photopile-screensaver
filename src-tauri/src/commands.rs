@@ -97,7 +97,7 @@ pub fn get_status(state: State<'_, AppState>) -> Status {
         sync: SyncState::load(&root),
         syncing: state.syncing.load(std::sync::atomic::Ordering::SeqCst),
         platform: std::env::consts::OS,
-        version: env!("CARGO_PKG_VERSION"),
+        version: env!("PHOTOPILE_BUILD"),
     }
 }
 

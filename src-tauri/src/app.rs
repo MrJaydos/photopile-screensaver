@@ -74,7 +74,7 @@ pub fn run(mode: Mode) {
             std::fs::create_dir_all(&config_dir)?;
             std::fs::create_dir_all(&data_dir)?;
             logger::init(data_dir.join("photopile.log"));
-            log::info!("PhotoPile {} starting in mode {mode:?}", env!("CARGO_PKG_VERSION"));
+            log::info!("PhotoPile {} starting in mode {mode:?}", env!("PHOTOPILE_BUILD"));
 
             let settings_path = config_dir.join("settings.json");
             let settings = Settings::load(&settings_path);

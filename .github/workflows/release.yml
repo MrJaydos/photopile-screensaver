@@ -32,6 +32,9 @@ jobs:
       # The Tauri CLI enables embedded assets; plain `cargo build` would produce a dev
       # binary that loads localhost:1420 (mistakes.md #7).
       - run: npx tauri build --no-bundle
+        env:
+          # Shown in Settings, e.g. "v0.2.0 (abc1234, 2026-12-05)".
+          PHOTOPILE_VERSION: ${{ startsWith(github.ref, 'refs/tags/') && github.ref_name || '' }}
 
       - name: Package
         shell: pwsh
